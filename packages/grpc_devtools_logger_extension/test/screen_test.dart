@@ -1,6 +1,6 @@
 // Run with: flutter test --platform chrome
 // (devtools_extensions imports dart:js_interop, so the VM can't load it.)
-import 'dart:ui' show Size;
+import 'dart:ui' show Offset, PointerDeviceKind, Size;
 
 import 'package:devtools_extensions/devtools_extensions.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -104,6 +104,27 @@ void main() {
         await _openTab(tester, tab);
         expect(tester.takeException(), isNull, reason: 'tab $tab');
       }
+    });
+  }
+
+  for (final width in [520.0, 640.0, 740.0]) {
+    testWidgets('narrow ${width}px: Method stays visible, table scrolls',
+        (tester) async {
+      await _pumpScreen(tester, width: width, calls: [
+        _call('1', GrpcCallStatus.success),
+        _call('2', GrpcCallStatus.error),
+      ]);
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.text('Method')).width, greaterThan(0));
+      expect(find.text('Method').hitTestable(), findsOneWidget);
+
+      final before = tester.getTopLeft(find.text('Time')).dx;
+      await tester.drag(find.text('Method'), const Offset(-400, 0),
+          kind: PointerDeviceKind.touch);
+      await tester.pump();
+      expect(tester.getTopLeft(find.text('Time')).dx, lessThan(before));
+      expect(find.text('Time').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   }
 

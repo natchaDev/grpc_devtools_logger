@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:devtools_app_shared/ui.dart';
 import 'package:flutter/services.dart';
@@ -249,6 +250,10 @@ const _columns = [
   _Col('Time', width: 100, alignRight: true),
 ];
 
+/// Below this width the table scrolls sideways instead of squeezing out the
+/// Method column: the fixed columns (390) plus room for a method name.
+const _minTableWidth = 580.0;
+
 Widget _cell(_Col col, Widget child) {
   final aligned = Align(
     alignment: col.alignRight ? Alignment.centerRight : Alignment.centerLeft,
@@ -274,12 +279,14 @@ class _CallTable extends StatefulWidget {
 
 class _CallTableState extends State<_CallTable> {
   final _scroll = ScrollController();
+  final _horizontalScroll = ScrollController();
   final _focus = FocusNode();
   int _lastCount = 0;
 
   @override
   void dispose() {
     _scroll.dispose();
+    _horizontalScroll.dispose();
     _focus.dispose();
     super.dispose();
   }
@@ -361,12 +368,25 @@ class _CallTableState extends State<_CallTable> {
 
     return RoundedOutlinedBorder(
       clip: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const _TableHeader(),
-          Expanded(child: body),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) => Scrollbar(
+          controller: _horizontalScroll,
+          thumbVisibility: true,
+          child: SingleChildScrollView(
+            controller: _horizontalScroll,
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: math.max(constraints.maxWidth, _minTableWidth),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const _TableHeader(),
+                  Expanded(child: body),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
