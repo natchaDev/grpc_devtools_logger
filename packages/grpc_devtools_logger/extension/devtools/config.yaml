@@ -1,6 +1,6 @@
 name: grpc_devtools_logger
 issueTracker: https://github.com/natchaDev/grpc_devtools_logger/issues
-version: 0.1.0
+version: 0.2.0
 # Icons.swap_vert
 materialIconCodePoint: '0xe627'
 requiresConnection: true

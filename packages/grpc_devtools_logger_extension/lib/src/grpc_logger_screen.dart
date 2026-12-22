@@ -29,7 +29,7 @@ String _statusText(GrpcCallRecord c) {
     case GrpcCallStatus.success:
       return 'OK';
     case GrpcCallStatus.error:
-      return c.errorCodeName ?? 'ERROR';
+      return c.errorCodeName ?? c.errorCode?.toString() ?? 'ERROR';
     case GrpcCallStatus.cancelled:
       return 'CANCELLED';
   }

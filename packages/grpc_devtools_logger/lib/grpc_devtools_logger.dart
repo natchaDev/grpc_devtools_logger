@@ -2,5 +2,6 @@
 library;
 
 export 'protocol.dart';
-export 'src/call_store.dart' show GrpcCallStore;
+export 'src/call_store.dart'
+    show GrpcCallStore, GrpcResponseError, GrpcResponseErrorResolver;
 export 'src/interceptor.dart' show DevToolsLoggingInterceptor;

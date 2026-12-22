@@ -3,6 +3,10 @@ import 'dart:convert';
 
 import 'package:grpc/grpc.dart';
 import 'package:grpc_devtools_logger/grpc_devtools_logger.dart';
+import 'package:grpc_devtools_logger/src/call_store.dart';
+import 'package:protobuf/protobuf.dart';
+import 'package:protobuf/well_known_types/google/protobuf/any.pb.dart';
+import 'package:protobuf/well_known_types/google/protobuf/struct.pb.dart';
 import 'package:protobuf/well_known_types/google/protobuf/wrappers.pb.dart';
 import 'package:test/test.dart';
 
@@ -47,6 +51,14 @@ class EchoService extends Service {
       StringValue.fromBuffer,
       (StringValue v) => v.writeToBuffer(),
     ));
+    $addMethod(ServiceMethod<Struct, Struct>(
+      'Mirror',
+      (ServiceCall call, Stream<Struct> reqs) => reqs,
+      true,
+      true,
+      Struct.fromBuffer,
+      (Struct v) => v.writeToBuffer(),
+    ));
     $addMethod(ServiceMethod<StringValue, StringValue>(
       'Forever',
       (ServiceCall call, Future<StringValue> req) async* {
@@ -85,6 +97,12 @@ class EchoClient extends Client {
 
   ResponseStream<StringValue> bidi(Stream<StringValue> r) =>
       $createStreamingCall(_m('Bidi'), r);
+
+  /// Sends each struct back unchanged.
+  ResponseStream<Struct> mirror(List<Struct> r) => $createStreamingCall(
+      ClientMethod<Struct, Struct>('/test.Echo/Mirror',
+          (v) => v.writeToBuffer(), Struct.fromBuffer),
+      Stream.fromIterable(r));
 
   ResponseStream<StringValue> forever(StringValue r) =>
       $createStreamingCall(_m('Forever'), Stream.value(r));
@@ -230,6 +248,106 @@ void main() {
     await client.unary(StringValue(value: 'c'));
     await settle();
     expect(last().responses.single.body, '"hello c"');
+  });
+
+  Struct struct(Map<String, Object?> json) =>
+      Struct()..mergeFromProto3Json(json);
+
+  test('body keys are redacted at any depth, request-only keys in requests',
+      () async {
+    final c = EchoClient(channel, interceptors: [
+      DevToolsLoggingInterceptor(
+        enabled: true,
+        redactedBodyKeys: {'access_token'},
+        redactedRequestBodyKeys: {'code'},
+      ),
+    ]);
+    final sent = struct({
+      'code': '123456',
+      'phone': '081',
+      'items': [
+        {
+          'accessToken': 'secret',
+          'n': 1,
+        }
+      ],
+    });
+    final got = await c.mirror([sent]).toList();
+    expect(got.single, sent, reason: 'the real call is untouched');
+    await settle();
+    expect(jsonDecode(last().requests.single.body), {
+      'code': '***',
+      'phone': '081',
+      'items': [
+        {'accessToken': '***', 'n': 1}
+      ],
+    });
+    expect(jsonDecode(last().responses.single.body), {
+      'code': '123456',
+      'phone': '081',
+      'items': [
+        {'accessToken': '***', 'n': 1}
+      ],
+    });
+  });
+
+  test('redaction happens before truncation and never falls back to raw text',
+      () {
+    GrpcMessageEncoder encoder(Set<String> keys, [int max = 1000]) =>
+        GrpcMessageEncoder(
+          maxBodyLength: max,
+          typeRegistry: const TypeRegistry.empty(),
+          redactedKeys: keys,
+        );
+    final cut = encoder({'token'}, 14).encode(struct({'token': 'secret-value'}));
+    expect(cut.truncated, isTrue);
+    expect(cut.body, isNot(contains('secret')));
+
+    final unknown = Any.pack(StringValue(value: 'secret'));
+    expect(encoder({}).encode(unknown).body, contains('type.googleapis.com'));
+    final hidden = encoder({'token'}).encode(unknown).body;
+    expect(hidden, startsWith('Hidden:'));
+    expect(hidden, isNot(contains('type.googleapis.com')));
+  });
+
+  test('responseError marks the call as an error without changing it',
+      () async {
+    final c = EchoClient(channel, interceptors: [
+      DevToolsLoggingInterceptor(
+        enabled: true,
+        responseError: (response) {
+          final code =
+              response.fields['status'].structValue.fields['code'].numberValue;
+          return code == 0
+              ? null
+              : GrpcResponseError(code: code.toInt(), message: 'bad otp');
+        },
+      ),
+    ]);
+    Struct withCode(int code) => struct({
+          'status': {'code': code}
+        });
+
+    expect(await c.mirror([withCode(4103)]).toList(), hasLength(1));
+    await settle();
+    expect(last().status, GrpcCallStatus.error);
+    expect(last().errorCode, 4103);
+    expect(last().errorMessage, 'bad otp');
+
+    await c.mirror([withCode(0)]).toList();
+    await settle();
+    expect(last().status, GrpcCallStatus.success);
+
+    // A later success does not hide an earlier error in the same stream.
+    await c.mirror([withCode(4103), withCode(0)]).toList();
+    await settle();
+    expect(last().status, GrpcCallStatus.error);
+    expect(last().responses, hasLength(2));
+
+    // StringValue has no `fields`: the resolver throws, the call is fine.
+    expect((await c.unary(StringValue(value: 'x'))).value, 'hello x');
+    await settle();
+    expect(last().status, GrpcCallStatus.success);
   });
 
   test('live events start only after the extension pings', () async {

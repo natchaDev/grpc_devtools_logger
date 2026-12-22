@@ -1,3 +1,10 @@
+## 0.2.0
+
+- `redactedBodyKeys` and `redactedRequestBodyKeys` hide sensitive message
+  fields, such as tokens and one-time codes, at any depth.
+- `responseError` marks a call as an error when the backend reports a failure
+  inside a successful gRPC response.
+
 ## 0.1.0
 
 First public release.

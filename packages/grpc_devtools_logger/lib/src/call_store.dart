@@ -171,17 +171,25 @@ class _SentState {
   final int responses;
 }
 
-/// Turns messages into readable text and enforces size limits.
+/// Turns messages into readable text, hides sensitive fields and enforces
+/// size limits.
 class GrpcMessageEncoder {
   GrpcMessageEncoder({
     required this.maxBodyLength,
     required this.typeRegistry,
-  });
+    Set<String> redactedKeys = const {},
+  }) : _redacted = redactedKeys.map(_normalize).toSet();
 
   final int maxBodyLength;
   final TypeRegistry typeRegistry;
+  final Set<String> _redacted;
+
+  /// So `access_token`, `accessToken` and `AccessToken` all match.
+  static String _normalize(String key) =>
+      key.replaceAll('_', '').toLowerCase();
 
   GrpcMessageRecord encode(Object? message, {int index = 0}) {
+    // Redact before truncating: a cut body can no longer be parsed.
     var body = _toText(message);
     var truncated = false;
     if (body.length > maxBodyLength) {
@@ -201,34 +209,78 @@ class GrpcMessageEncoder {
       try {
         // Compact: about a third smaller than indented JSON, so it is cheaper
         // to send and more fits under maxBodyLength. The extension indents it.
-        return jsonEncode(message.toProto3Json(typeRegistry: typeRegistry));
+        final json = message.toProto3Json(typeRegistry: typeRegistry);
+        return jsonEncode(_redacted.isEmpty ? json : _redact(json));
       } catch (_) {
+        // Plain text cannot be redacted reliably, so show nothing instead.
+        if (_redacted.isNotEmpty) return _unredactable;
         // e.g. an `Any` field whose type is not in the registry.
         return message.toString();
       }
     }
     return '$message';
   }
+
+  static const _unredactable =
+      'Hidden: this message could not be converted to JSON, so its sensitive '
+      'fields cannot be redacted. If it has google.protobuf.Any fields, pass '
+      'their types in typeRegistry.';
+
+  Object? _redact(Object? json) => switch (json) {
+        Map() => {
+            for (final e in json.entries)
+              e.key: _redacted.contains(_normalize('${e.key}'))
+                  ? '***'
+                  : _redact(e.value),
+          },
+        List() => [for (final v in json) _redact(v)],
+        _ => json,
+      };
 }
+
+/// An error that a backend reported inside a successful gRPC response.
+class GrpcResponseError {
+  const GrpcResponseError({this.code, this.name, this.message});
+
+  final int? code;
+
+  /// Shown in the Status column. The [code] is shown when this is null.
+  final String? name;
+  final String? message;
+}
+
+/// Returns the error carried by [response], or null when it is a success.
+///
+/// [response] is the decoded message. It is `dynamic` so one function can read
+/// a field that many message types share. Exceptions count as "no error".
+typedef GrpcResponseErrorResolver = GrpcResponseError? Function(
+    dynamic response);
 
 /// Tracks the lifecycle of one call and publishes each change.
 class GrpcCallTracker {
   GrpcCallTracker({
     required this.record,
-    required this.encoder,
+    required this.requestEncoder,
+    required this.responseEncoder,
     required this.maxMessagesPerCall,
+    this.responseError,
     GrpcCallStore? store,
   }) : _store = store ?? GrpcCallStore.instance;
 
   final GrpcCallRecord record;
-  final GrpcMessageEncoder encoder;
+  final GrpcMessageEncoder requestEncoder;
+  final GrpcMessageEncoder responseEncoder;
   final int maxMessagesPerCall;
+  final GrpcResponseErrorResolver? responseError;
   final GrpcCallStore _store;
+
+  /// The first error found in a response body, applied when the call ends.
+  GrpcResponseError? _bodyError;
 
   bool get _isPending => record.status == GrpcCallStatus.pending;
 
   void addRequest(Object? message) {
-    record.requests.add(encoder.encode(
+    record.requests.add(requestEncoder.encode(
       message,
       index: record.droppedRequests + record.requests.length,
     ));
@@ -240,7 +292,8 @@ class GrpcCallTracker {
   }
 
   void addResponse(Object? message) {
-    record.responses.add(encoder.encode(
+    _bodyError ??= _findError(message);
+    record.responses.add(responseEncoder.encode(
       message,
       index: record.droppedResponses + record.responses.length,
     ));
@@ -249,6 +302,18 @@ class GrpcCallTracker {
       record.droppedResponses++;
     }
     _store.publish(record);
+  }
+
+  GrpcResponseError? _findError(Object? message) {
+    final resolve = responseError;
+    if (resolve == null) return null;
+    try {
+      return resolve(message);
+    } catch (_) {
+      // Logging must never break the call, e.g. `response.status` on a
+      // message that has no such field.
+      return null;
+    }
   }
 
   void setHeaders(Map<String, String> headers) {
@@ -266,6 +331,14 @@ class GrpcCallTracker {
     record
       ..status = GrpcCallStatus.success
       ..endTime = DateTime.now().millisecondsSinceEpoch;
+    final error = _bodyError;
+    if (error != null) {
+      record
+        ..status = GrpcCallStatus.error
+        ..errorCode = error.code
+        ..errorCodeName = error.name
+        ..errorMessage = error.message;
+    }
     _store.publish(record);
   }
 

@@ -17,18 +17,31 @@ import 'call_store.dart';
 /// ```
 ///
 /// Disabled automatically in release builds.
+///
+/// Fields named in `redactedBodyKeys` show as `***` in requests and responses,
+/// at any depth; `redactedRequestBodyKeys` applies to requests only. Names
+/// ignore case and underscores.
 class DevToolsLoggingInterceptor extends ClientInterceptor {
   DevToolsLoggingInterceptor({
     bool? enabled,
     Set<String> redactedMetadataKeys = const {'authorization', 'cookie'},
+    Set<String> redactedBodyKeys = const {},
+    Set<String> redactedRequestBodyKeys = const {},
+    this.responseError,
     int maxBodyLength = 32 * 1024,
     this.maxMessagesPerCall = 50,
     TypeRegistry typeRegistry = const TypeRegistry.empty(),
   })  : enabled = enabled ?? !_isReleaseMode,
         _redacted = redactedMetadataKeys.map((k) => k.toLowerCase()).toSet(),
-        _encoder = GrpcMessageEncoder(
+        _requestEncoder = GrpcMessageEncoder(
           maxBodyLength: maxBodyLength,
           typeRegistry: typeRegistry,
+          redactedKeys: {...redactedBodyKeys, ...redactedRequestBodyKeys},
+        ),
+        _responseEncoder = GrpcMessageEncoder(
+          maxBodyLength: maxBodyLength,
+          typeRegistry: typeRegistry,
+          redactedKeys: redactedBodyKeys,
         ) {
     if (this.enabled) GrpcCallStore.instance.ensureInitialized();
   }
@@ -41,8 +54,13 @@ class DevToolsLoggingInterceptor extends ClientInterceptor {
   /// Keep at most this many request/response messages per call (streams).
   final int maxMessagesPerCall;
 
+  /// Finds errors that the backend reports inside a successful response, so
+  /// the call shows as an error in DevTools. It never changes the call itself.
+  final GrpcResponseErrorResolver? responseError;
+
   final Set<String> _redacted;
-  final GrpcMessageEncoder _encoder;
+  final GrpcMessageEncoder _requestEncoder;
+  final GrpcMessageEncoder _responseEncoder;
 
   GrpcCallTracker _start(String path, GrpcCallKind kind, CallOptions options) {
     final metadata = <String, String>{
@@ -57,8 +75,10 @@ class DevToolsLoggingInterceptor extends ClientInterceptor {
     );
     return GrpcCallTracker(
       record: record,
-      encoder: _encoder,
+      requestEncoder: _requestEncoder,
+      responseEncoder: _responseEncoder,
       maxMessagesPerCall: maxMessagesPerCall,
+      responseError: responseError,
     );
   }
 

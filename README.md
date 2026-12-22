@@ -93,7 +93,7 @@ dart pub publish
 
 ```yaml
 dependencies:
-  grpc_devtools_logger: ^0.1.0
+  grpc_devtools_logger: ^0.2.0
 ```
 
 ระหว่างพัฒนา package เองใช้ `path: ../grpc_devtools_logger/packages/grpc_devtools_logger` แทนได้
@@ -117,6 +117,9 @@ final orders  = OrderServiceClient(channel, interceptors: [logger]);
 |---|---|---|
 | `enabled` | `true` ยกเว้น release | เปิด/ปิด logging |
 | `redactedMetadataKeys` | `{'authorization', 'cookie'}` | key ของ metadata ที่จะแสดงเป็น `***` (ไม่สนตัวพิมพ์ใหญ่เล็ก) |
+| `redactedBodyKeys` | ว่าง | ชื่อ field ใน body ที่จะแสดงเป็น `***` ทั้ง request และ response ทุกชั้น (ไม่สนตัวพิมพ์และ `_`) |
+| `redactedRequestBodyKeys` | ว่าง | เหมือนกัน แต่เฉพาะ request เช่น `code` ที่เป็น OTP |
+| `responseError` | ไม่มี | ฟังก์ชันบอกว่า response ไหนเป็น error ทั้งที่ gRPC status เป็น OK |
 | `maxBodyLength` | `32 * 1024` | ตัด body ของแต่ละ message ที่ยาวเกินนี้ |
 | `maxMessagesPerCall` | `50` | เก็บกี่ message ล่าสุดต่อ call (สำหรับ stream) |
 | `typeRegistry` | ว่าง | ใส่ `TypeRegistry([...])` ถ้า message มี field แบบ `google.protobuf.Any` |

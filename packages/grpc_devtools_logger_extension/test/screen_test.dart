@@ -192,6 +192,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('an error without a name shows its code', (tester) async {
+    await _pumpScreen(tester, calls: [
+      _call('1', GrpcCallStatus.success)
+        ..status = GrpcCallStatus.error
+        ..errorCode = 4103
+        ..errorMessage = 'wrong code',
+    ]);
+    expect(find.text('4103'), findsOneWidget);
+    await tester.tap(find.text('4103'));
+    await tester.pump();
+    expect(find.text('wrong code'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('arrow keys move the selection', (tester) async {
     final controller = await _pumpScreen(tester, calls: [
       _call('1', GrpcCallStatus.success),
