@@ -1,0 +1,22 @@
+name: grpc_devtools_logger
+description: >-
+  gRPC client interceptor that shows every call (request, response, metadata,
+  status, timing) in its own Flutter DevTools tab.
+version: 0.1.0
+repository: https://github.com/natchaDev/grpc_devtools_logger
+issue_tracker: https://github.com/natchaDev/grpc_devtools_logger/issues
+topics:
+  - grpc
+  - devtools
+  - debugging
+  - logging
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  grpc: '>=3.2.0 <6.0.0'
+  protobuf: '>=3.0.0 <7.0.0'
+
+dev_dependencies:
+  test: ^1.25.0

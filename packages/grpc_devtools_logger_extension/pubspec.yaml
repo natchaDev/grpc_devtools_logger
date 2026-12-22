@@ -1,0 +1,28 @@
+name: grpc_devtools_logger_extension
+description: Flutter web app for the grpc_devtools_logger DevTools extension.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # "any" lets pub pick the newest versions that match your Flutter SDK.
+  # pubspec.lock (commit it) then pins them for the whole team.
+  devtools_extensions: any
+  devtools_app_shared: any
+  vm_service: any
+  # Flutter 3.47+ moved Material here; DevToolsExtension uses it, so the
+  # screen must too (mixing it with package:flutter/material.dart breaks).
+  material_ui: any
+  grpc_devtools_logger:
+    path: ../grpc_devtools_logger
+
+flutter:
+  uses-material-design: true
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

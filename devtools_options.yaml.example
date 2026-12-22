@@ -1,0 +1,7 @@
+# Copy this file to the ROOT of your Flutter app as devtools_options.yaml
+# (or merge the "extensions" entry into the one DevTools already created)
+# and commit it, so the extension is enabled for everyone on the team.
+description: This file stores settings for Dart & Flutter DevTools.
+documentation: https://docs.flutter.dev/tools/devtools/extensions#configure-extension-enablement-states
+extensions:
+  - grpc_devtools_logger: true

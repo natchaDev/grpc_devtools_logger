@@ -1,0 +1,10 @@
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+packages/grpc_devtools_logger_extension/build/
+.idea/
+*.iml
+.vscode/
+# NOTE: packages/grpc_devtools_logger/extension/devtools/build/ is NOT ignored
+# on purpose. It must be committed so apps can load the extension.
