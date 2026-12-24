@@ -100,8 +100,8 @@ class EchoClient extends Client {
 
   /// Sends each struct back unchanged.
   ResponseStream<Struct> mirror(List<Struct> r) => $createStreamingCall(
-      ClientMethod<Struct, Struct>('/test.Echo/Mirror',
-          (v) => v.writeToBuffer(), Struct.fromBuffer),
+      ClientMethod<Struct, Struct>(
+          '/test.Echo/Mirror', (v) => v.writeToBuffer(), Struct.fromBuffer),
       Stream.fromIterable(r));
 
   ResponseStream<StringValue> forever(StringValue r) =>
@@ -134,7 +134,8 @@ void main() {
   GrpcCallRecord last() => GrpcCallStore.instance.calls.last;
 
   /// Headers/trailers/status are recorded asynchronously; let them settle.
-  Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 50));
+  Future<void> settle() =>
+      Future<void>.delayed(const Duration(milliseconds: 50));
 
   test('unary success records request, response, metadata', () async {
     final res = await client.unary(
@@ -175,8 +176,10 @@ void main() {
   });
 
   test('server streaming records every response', () async {
-    final values =
-        await client.serverStream(StringValue(value: 'n')).map((v) => v.value).toList();
+    final values = await client
+        .serverStream(StringValue(value: 'n'))
+        .map((v) => v.value)
+        .toList();
     expect(values, ['n 0', 'n 1', 'n 2']);
     await settle();
     final c = last();
@@ -187,7 +190,8 @@ void main() {
 
   test('bidi streaming records requests and responses', () async {
     final values = await client
-        .bidi(Stream.fromIterable([StringValue(value: 'a'), StringValue(value: 'b')]))
+        .bidi(Stream.fromIterable(
+            [StringValue(value: 'a'), StringValue(value: 'b')]))
         .map((v) => v.value)
         .toList();
     expect(values, ['A', 'B']);
@@ -228,9 +232,9 @@ void main() {
     expect(c.responses.map((m) => m.index), [0, 1, 2]);
 
     // The extension had the call up to the first response...
-    final before = GrpcCallRecord.fromJson(jsonDecode(jsonEncode(
-        c.toDeltaJson(requestsFrom: 0, responsesFrom: 0)
-          ..['responses'] = [c.responses.first.toJson()])) as Map<String, Object?>);
+    final before = GrpcCallRecord.fromJson(jsonDecode(jsonEncode(c.toDeltaJson(
+        requestsFrom: 0, responsesFrom: 0)
+      ..['responses'] = [c.responses.first.toJson()])) as Map<String, Object?>);
     // ...then receives one delta with the rest.
     final deltaJson = c.toDeltaJson(requestsFrom: 1, responsesFrom: 1);
     expect(deltaJson['requests'], isEmpty);
@@ -299,7 +303,8 @@ void main() {
           typeRegistry: const TypeRegistry.empty(),
           redactedKeys: keys,
         );
-    final cut = encoder({'token'}, 14).encode(struct({'token': 'secret-value'}));
+    final cut =
+        encoder({'token'}, 14).encode(struct({'token': 'secret-value'}));
     expect(cut.truncated, isTrue);
     expect(cut.body, isNot(contains('secret')));
 

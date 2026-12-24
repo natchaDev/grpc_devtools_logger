@@ -185,8 +185,7 @@ class GrpcMessageEncoder {
   final Set<String> _redacted;
 
   /// So `access_token`, `accessToken` and `AccessToken` all match.
-  static String _normalize(String key) =>
-      key.replaceAll('_', '').toLowerCase();
+  static String _normalize(String key) => key.replaceAll('_', '').toLowerCase();
 
   GrpcMessageRecord encode(Object? message, {int index = 0}) {
     // Redact before truncating: a cut body can no longer be parsed.

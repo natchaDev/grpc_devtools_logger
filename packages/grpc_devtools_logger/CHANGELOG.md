@@ -1,3 +1,8 @@
+## 0.2.1
+
+- Add a runnable example.
+- Require `grpc` 3.2.2 or later, because the package does not compile with 3.2.1.
+
 ## 0.2.0
 
 - `redactedBodyKeys` and `redactedRequestBodyKeys` hide sensitive message
